@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Đơn Gọn</title>
+<style>
+  body { font: 17px/1.6 system-ui, sans-serif; color: #261c52; background: #f4f1ff; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+  main { text-align: center; padding: 24px; max-width: 420px; }
+  button { font: inherit; font-weight: 600; color: #fff; background: #5635c7; border: 0; border-radius: 12px; padding: 11px 22px; cursor: pointer; }
+</style>
+<main>
+  <h1>Đơn Gọn</h1>
+  <p id="text" role="status">Đang mở app…</p>
+  <button id="again" hidden>Thử lại</button>
+</main>
+<script>
+  // Kho này chỉ chứa trang chuyển hướng; tools/link.mjs ghi link mới nhất vào link.json.
+  const REPO = "hieunguyen481/don-gon";
+  const text = document.getElementById("text"), again = document.getElementById("again");
+  const get = (url, options) => fetch(url, { ...options, cache: "no-store", signal: AbortSignal.timeout(8000) });
+  async function latest() {
+    // API cho link mới gần như ngay; bản raw chậm vài phút, chỉ dùng khi API từ chối vì quá lượt.
+    for (const [url, headers] of [
+      [`https://api.github.com/repos/${REPO}/contents/link.json`, { accept: "application/vnd.github.raw+json" }],
+      [`https://raw.githubusercontent.com/${REPO}/main/link.json`, {}],
+    ])
+      try {
+        const r = await get(url, { headers });
+        const link = r.ok && (await r.json()).url;
+        if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(link)) return link;
+      } catch {}
+  }
+  async function open() {
+    again.hidden = true;
+    text.textContent = "Đang mở app…";
+    // Link vừa tạo có thể cần vài giây mới vào được.
+    for (let i = 0; i < 4; i++) {
+      const link = await latest();
+      if (link)
+        try {
+          await get(link + "/don-gon.svg", { mode: "no-cors" });
+          return location.replace(link);
+        } catch {}
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    text.textContent = "App đang tắt hoặc chưa kết nối được. Hãy thử lại sau ít phút.";
+    again.hidden = false;
+  }
+  again.onclick = open;
+  open();
+</script>
+</html>
