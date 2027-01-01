@@ -22,7 +22,7 @@
   async function latest() {
     // API cho link mới gần như ngay; bản raw chậm vài phút, chỉ dùng khi API từ chối vì quá lượt.
     for (const [url, headers] of [
-      [`https://api.github.com/repos/${REPO}/contents/link.json`, { accept: "application/vnd.github.raw+json" }],
+      [`https://api.github.com/repos/${REPO}/contents/link.json?t=${Date.now()}`, { accept: "application/vnd.github.raw+json" }],
       [`https://raw.githubusercontent.com/${REPO}/main/link.json`, {}],
     ])
       try {
@@ -31,18 +31,24 @@
         if (/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(link)) return link;
       } catch {}
   }
+  // Link chết vẫn trả về trang lỗi của Cloudflare, nên phải tải được logo mới coi là app đang chạy.
+  const alive = (link) =>
+    new Promise((done) => {
+      const img = new Image();
+      setTimeout(() => done(false), 8000);
+      img.onload = () => done(true);
+      img.onerror = () => done(false);
+      img.src = link + "/don-gon.svg?t=" + Date.now();
+    });
   async function open() {
     again.hidden = true;
     text.textContent = "Đang mở app…";
-    // Link vừa tạo có thể cần vài giây mới vào được.
-    for (let i = 0; i < 4; i++) {
+    // App vừa bật lại thì GitHub có thể còn trả link cũ trong khoảng một phút.
+    for (let i = 0; i < 9; i++) {
       const link = await latest();
-      if (link)
-        try {
-          await get(link + "/don-gon.svg", { mode: "no-cors" });
-          return location.replace(link);
-        } catch {}
-      await new Promise((r) => setTimeout(r, 3000));
+      if (link && (await alive(link))) return location.replace(link);
+      if (i === 1) text.textContent = "App đang khởi động, chờ tối đa khoảng một phút…";
+      await new Promise((r) => setTimeout(r, 7000));
     }
     text.textContent = "App đang tắt hoặc chưa kết nối được. Hãy thử lại sau ít phút.";
     again.hidden = false;
