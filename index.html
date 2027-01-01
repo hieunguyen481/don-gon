@@ -7,18 +7,50 @@
 <style>
   body { font: 17px/1.6 system-ui, sans-serif; color: #261c52; background: #f4f1ff; display: grid; place-items: center; min-height: 100vh; margin: 0; }
   main { text-align: center; padding: 24px; max-width: 420px; }
+  form { display: grid; gap: 12px; text-align: left; margin-top: 18px; }
+  form[hidden] { display: none; }
+  label { display: grid; gap: 5px; font-weight: 600; }
+  input { font: inherit; padding: 11px 13px; border: 1px solid #cfc8ec; border-radius: 11px; }
+  small { color: #6b6483; }
+  .plain { color: #5635c7; background: none; }
   button { font: inherit; font-weight: 600; color: #fff; background: #5635c7; border: 0; border-radius: 12px; padding: 11px 22px; cursor: pointer; }
 </style>
 <main>
   <h1>Đơn Gọn</h1>
   <p id="text" role="status">Đang mở app…</p>
   <button id="again" hidden>Thử lại</button>
+  <form id="save" hidden>
+    <label>Số điện thoại <input name="phone" type="tel" autocomplete="username" required></label>
+    <label>Mật khẩu <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Lưu và mở app</button>
+    <button type="button" class="plain" id="skip">Không lưu, chỉ mở app</button>
+    <small>Chỉ lưu trên trình duyệt này. Đừng lưu trên máy dùng chung.</small>
+  </form>
 </main>
 <script>
   // Kho này chỉ chứa trang chuyển hướng; tools/link.mjs ghi link mới nhất vào link.json.
   const REPO = "hieunguyen481/don-gon";
   const text = document.getElementById("text"), again = document.getElementById("again");
   const get = (url, options) => fetch(url, { ...options, cache: "no-store", signal: AbortSignal.timeout(8000) });
+  // Tài khoản nằm trong trình duyệt của người dùng, không nằm trong kho công khai này.
+  const KEY = "don-gon:login", form = document.getElementById("save");
+  const store = {
+    get: () => { try { return localStorage.getItem(KEY); } catch { return ""; } },
+    set: (v) => { try { localStorage.setItem(KEY, v); } catch {} },
+  };
+  function ask() {
+    text.textContent = "Lưu tài khoản một lần, lần sau bấm link là vào thẳng app.";
+    form.hidden = false;
+  }
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    store.set(JSON.stringify(Object.fromEntries(new FormData(form))));
+    open();
+  };
+  document.getElementById("skip").onclick = () => {
+    store.set("");
+    open();
+  };
   async function latest() {
     // API cho link mới gần như ngay; bản raw chậm vài phút, chỉ dùng khi API từ chối vì quá lượt.
     for (const [url, headers] of [
@@ -42,11 +74,15 @@
     });
   async function open() {
     again.hidden = true;
+    form.hidden = true;
     text.textContent = "Đang mở app…";
     // App vừa bật lại thì GitHub có thể còn trả link cũ trong khoảng một phút.
     for (let i = 0; i < 9; i++) {
       const link = await latest();
-      if (link && (await alive(link))) return location.replace(link);
+      if (link && (await alive(link))) {
+        const login = store.get();
+        return location.replace(link + (login ? "/#login=" + encodeURIComponent(login) : ""));
+      }
       if (i === 1) text.textContent = "App đang khởi động, chờ tối đa khoảng một phút…";
       await new Promise((r) => setTimeout(r, 7000));
     }
@@ -54,6 +90,10 @@
     again.hidden = false;
   }
   again.onclick = open;
-  open();
+  // Mở link kèm #doi để đổi hoặc xóa tài khoản đã lưu.
+  if (location.hash === "#doi" || store.get() === null) {
+    history.replaceState(null, "", location.pathname);
+    ask();
+  } else open();
 </script>
 </html>
